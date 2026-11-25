@@ -1,40 +1,43 @@
 {% extends "base.html" %}
-{% block title %}Network Simulator - BI-Safe{% endblock %}
+{% block title %}Producer Control - BI-Safe{% endblock %}
 
 {% block content %}
 <div class="page-header" style="margin-bottom: 20px;">
     <div>
-        <!-- Reduced from 48px to 32px -->
-        <h1 style="font-size: 32px; font-weight: 600;">Network Simulator</h1>
-        <!-- Reduced from 16px to 14px -->
-        <p style="font-size: 14px; margin-top: 5px;">Use this tool to simulate live network traffic for testing.</p>
+        <!-- Changed Title -->
+        <h1 style="font-size: 32px; font-weight: 600;">Producer Control</h1>
+        <!-- Changed Subtitle -->
+        <p style="font-size: 14px; margin-top: 5px;">Manage the Kafka Producer that streams network events.</p>
     </div>
 </div>
 
 <div class="stats-grid" style="grid-template-columns: 1fr 1fr; margin-bottom: 30px;">
-    <!-- Simulator Status -->
+    <!-- Producer Status -->
     <div class="stat-card" style="padding: 25px;">
-        <div class="stat-card-label" style="margin-bottom: 10px;">Simulator Status</div>
+        <div class="stat-card-label" style="margin-bottom: 10px;">Producer Status</div>
         <div class="stat-card-value" id="producerStatus" style="font-size: 32px; color: var(--muted);">Checking...</div>
-        <div class="stat-card-subtext" style="margin-top: 10px; font-size: 12px;">Is the simulation currently running?</div>
+        <div class="stat-card-subtext" style="margin-top: 10px; font-size: 12px;">Is the Kafka producer currently streaming?</div>
     </div>
-    <!-- Speed -->
+    <!-- Throughput -->
     <div class="stat-card" style="padding: 25px;">
-        <div class="stat-card-label" style="margin-bottom: 10px;">Speed</div>
+        <div class="stat-card-label" style="margin-bottom: 10px;">Throughput</div>
         <div class="stat-card-value" style="font-size: 32px;">5<span style="font-size: 18px; color: var(--muted);">/s</span></div>
-        <div class="stat-card-subtext" style="margin-top: 10px; font-size: 12px;">Events simulated per second.</div>
+        <div class="stat-card-subtext" style="margin-top: 10px; font-size: 12px;">Network events published per second.</div>
     </div>
 </div>
 
 <!-- Controls -->
 <div class="chart-container" style="padding: 30px; margin-bottom: 30px;">
-    <h2 style="font-family: 'Playfair Display', serif; font-size: 22px; margin-bottom: 20px;">Simulation Controls</h2>
+    <!-- Changed Section Title -->
+    <h2 style="font-family: 'Playfair Display', serif; font-size: 22px; margin-bottom: 20px;">Producer Controls</h2>
     <div style="display: flex; gap: 15px;">
         <form method="POST" action="/admin/producer/start" style="flex: 1; margin: 0;">
-            <button type="submit" class="btn btn-primary" style="width: 100%; background: var(--low); border-color: var(--low); font-size: 15px; padding: 12px;">Start Simulation</button>
+            <!-- Changed Button Text -->
+            <button type="submit" class="btn btn-primary" style="width: 100%; background: var(--low); border-color: var(--low); font-size: 15px; padding: 12px;">Start Producer</button>
         </form>
         <form method="POST" action="/admin/producer/stop" style="flex: 1; margin: 0;">
-            <button type="submit" class="btn" style="width: 100%; background: var(--high); color: white; border-color: var(--high); font-size: 15px; padding: 12px;">Stop Simulation</button>
+            <!-- Changed Button Text -->
+            <button type="submit" class="btn" style="width: 100%; background: var(--high); color: white; border-color: var(--high); font-size: 15px; padding: 12px;">Stop Producer</button>
         </form>
     </div>
 </div>
