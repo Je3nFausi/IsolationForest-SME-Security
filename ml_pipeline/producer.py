@@ -1,15 +1,5 @@
 """
 producer.py — Simulates CICIDS2017-shaped network events → Kafka topic.
-
-Publishes events with all 20 features the model expects.
-Baseline (normal) rows are sampled from RAW CICIDS data (data/real/*.csv)
-and features are derived using the SAME RAW_MAP as train_model.py — this
-guarantees the producer emits exactly the schema the model was trained on.
-
-Usage (from project root):
-    python ml_pipeline/producer.py --rate 2 --anomaly-rate 0.05 --max-events 20
-
-Stop with Ctrl+C.
 """
 import argparse
 import glob
@@ -30,7 +20,6 @@ RAW_DIR = PROJECT_ROOT / "data" / "real"
 with open(PROJECT_ROOT / "models" / "feature_cols.json") as f:
     FEATURE_COLS = json.load(f)
 
-# Same mapping as train_model.py — raw CICIDS column -> our feature name
 RAW_MAP = {
     "Destination Port":              "destination_port",
     "Flow Duration":                 "duration",
@@ -55,16 +44,10 @@ RAW_MAP = {
 
 
 def load_baseline_rows(n: int = 50000) -> pd.DataFrame:
-    """
-    Load a sample of REAL NORMAL CICIDS flows and derive the 20 features.
-    Uses only Monday-WorkingHours (pure benign) if present, else filters
-    by Label == BENIGN across all files.
-    """
     files = sorted(glob.glob(str(RAW_DIR / "*.csv")))
     if not files:
         raise FileNotFoundError(f"No CSVs found in {RAW_DIR}")
 
-    # Prefer Monday-WorkingHours (pure benign) for speed
     monday = [f for f in files if "Monday" in Path(f).name]
     use_files = monday if monday else files
     print(f"Loading baseline from {len(use_files)} raw file(s)...")
@@ -74,16 +57,13 @@ def load_baseline_rows(n: int = 50000) -> pd.DataFrame:
     for f in use_files:
         df = pd.read_csv(f, low_memory=False)
         df.columns = [c.strip() if isinstance(c, str) else c for c in df.columns]
-        # Filter to BENIGN only
         if "Label" in df.columns:
             df = df[df["Label"].astype(str).str.strip().str.upper() == "BENIGN"]
-        # Derive features
         out = pd.DataFrame(index=df.index)
         for raw_col, feat in RAW_MAP.items():
             if raw_col not in df.columns:
                 raise KeyError(f"Raw CICIDS missing '{raw_col}' in {Path(f).name}")
             out[feat] = pd.to_numeric(df[raw_col], errors="coerce")
-        # source_port (mirror destination_port if missing)
         if "Source Port" in df.columns:
             out["source_port"] = pd.to_numeric(df["Source Port"], errors="coerce")
         else:
@@ -112,13 +92,32 @@ def make_normal_event(baseline: pd.DataFrame) -> dict:
 
 
 def make_anomaly_event(baseline: pd.DataFrame) -> dict:
+    """Create different types of out-of-distribution events."""
     row = baseline.sample(n=1).iloc[0]
     event = {col: float(row[col]) for col in FEATURE_COLS}
-    event["bytes_sent"] = float(np.random.uniform(50_000, 200_000))
-    event["bytes_received"] = float(np.random.uniform(10, 500))
-    event["flow_bytes_per_s"] = float(np.random.uniform(10_000, 100_000))
-    event["duration"] = float(np.random.uniform(1, 50))
-    event["packet_size"] = float(np.random.uniform(1_000, 3_000))
+    
+    # Randomly choose 1 of 3 attack types
+    attack_type = random.choice(["exfiltration", "ddos", "ssh_bruteforce"])
+
+    if attack_type == "exfiltration":
+        event["bytes_sent"] = float(np.random.uniform(50_000, 200_000))
+        event["bytes_received"] = float(np.random.uniform(10, 500))
+        event["flow_bytes_per_s"] = float(np.random.uniform(10_000, 100_000))
+        event["duration"] = float(np.random.uniform(1, 50))
+        event["packet_size"] = float(np.random.uniform(1_000, 3_000))
+        
+    elif attack_type == "ddos":
+        event["bytes_sent"] = float(np.random.uniform(500, 2000))
+        event["flow_packets_per_s"] = float(np.random.uniform(5000, 20000))
+        event["syn_flag_count"] = float(np.random.uniform(10, 50))
+        event["duration"] = float(np.random.uniform(0.1, 1.0))
+        
+    elif attack_type == "ssh_bruteforce":
+        event["destination_port"] = 22.0
+        event["duration"] = float(np.random.uniform(1, 100))
+        event["bytes_sent"] = float(np.random.uniform(1000, 5000))
+        event["packets_sent"] = float(np.random.uniform(10, 30))
+
     event["event_id"] = str(uuid.uuid4())
     event["timestamp"] = datetime.now(timezone.utc).isoformat()
     event["ground_truth"] = "anomaly"

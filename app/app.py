@@ -17,7 +17,6 @@ app = Flask(__name__,
             static_folder=str(PROJECT_ROOT / 'app' / 'static'))
 app.secret_key = "bi-safe-secret-key"
 
-# Global variables to track background processes
 producer_process = None
 retrain_process = None
 
@@ -107,7 +106,7 @@ def owner_dashboard():
     timeline_labels = ['No Data']
     timeline_data = [0]
     scatter_data = [{"x": 0, "y": 0}]
-    threat_data = [{"recommendation": "No Threats", "count": 1}]
+    threat_data = [{"threat_type": "No Threats", "count": 1}]
     alerts = []
     total_alerts = 0
     security_score = 100
@@ -146,14 +145,15 @@ def owner_dashboard():
                 severity_data[row['severity']] = row['count']
             
             cur.execute("""
-                SELECT DATE(timestamp) as day, COUNT(*) as count 
+                SELECT TO_CHAR(timestamp, 'Dy') as day, COUNT(*) as count 
                 FROM predictions 
                 WHERE is_anomaly = true AND timestamp >= NOW() - INTERVAL '7 days'
-                GROUP BY DATE(timestamp) ORDER BY day ASC
+                GROUP BY TO_CHAR(timestamp, 'Dy'), DATE(timestamp) 
+                ORDER BY DATE(timestamp) ASC
             """)
             timeline_rows = cur.fetchall()
             if timeline_rows:
-                timeline_labels = [row['day'].strftime('%a') for row in timeline_rows]
+                timeline_labels = [row['day'] for row in timeline_rows]
                 timeline_data = [row['count'] for row in timeline_rows]
 
             cur.execute("SELECT score FROM predictions WHERE is_anomaly = true ORDER BY id DESC LIMIT 20")
@@ -161,7 +161,19 @@ def owner_dashboard():
             if scatter_rows:
                 scatter_data = [{"x": i+1, "y": float(row['score'])} for i, row in enumerate(scatter_rows)]
 
-            cur.execute("SELECT recommendation, COUNT(*) as count FROM alerts GROUP BY recommendation LIMIT 5")
+            # UPDATED Chart 4 Query
+            cur.execute("""
+                SELECT 
+                    CASE 
+                        WHEN recommendation ILIKE '%exfiltration%' THEN 'Data Theft'
+                        WHEN recommendation ILIKE '%DDoS%' THEN 'Network Attack'
+                        WHEN recommendation ILIKE '%scanning%' THEN 'Reconnaissance'
+                        ELSE 'Other / Minor'
+                    END as threat_type,
+                    COUNT(*) as count
+                FROM alerts 
+                GROUP BY threat_type
+            """)
             threat_rows = cur.fetchall()
             if threat_rows:
                 threat_data = threat_rows
@@ -349,7 +361,6 @@ def admin_dashboard():
     
     try:
         with conn.cursor() as cur:
-            # 1. Calculate overall Precision and Recall
             cur.execute("SELECT p.is_anomaly, p.ground_truth FROM alerts a JOIN predictions p ON a.prediction_id = p.id")
             rows = cur.fetchall()
             tp = sum(1 for r in rows if r['is_anomaly'] and r['ground_truth'] == 'anomaly')
@@ -358,7 +369,6 @@ def admin_dashboard():
             precision = tp / (tp + fp) if (tp + fp) > 0 else 0
             recall = tp / (tp + fn) if (tp + fn) > 0 else 0
 
-            # 2. Calculate REAL Model Drift (Last 5 batches of 100)
             cur.execute("""
                 SELECT is_anomaly, ground_truth 
                 FROM predictions 
